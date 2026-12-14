@@ -1,0 +1,114 @@
+name: Rotate objective and agent
+on:
+  workflow_call:
+permissions:
+  contents: write
+concurrency:
+  group: agent-rotation-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  rotate:
+    if: github.ref_type == 'branch' && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check attribution and prepare next assignment
+        run: |
+          python3 - <<'PY'
+          import base64
+          import json
+          import os
+          import random
+          import re
+          import subprocess
+          from pathlib import Path
+
+          def api(*args, data=None):
+              return subprocess.check_output(
+                  ["gh", "api", *args],
+                  input=json.dumps(data).encode() if data is not None else None
+              ).decode()
+
+          def trailers(message):
+              return subprocess.check_output(
+                  ["git", "interpret-trailers", "--parse"],
+                  input=message.encode()
+              ).decode().splitlines()
+
+          def values(lines, key):
+              return [line.split(": ", 1)[1] for line in lines
+                      if line.startswith(key + ": ")]
+
+          def choose(ids, history, key):
+              ranks = {}
+              for i, lines in enumerate(history):
+                  for value in values(lines, key):
+                      ranks.setdefault(value, i)
+              oldest = max(ranks.get(item, len(history)) for item in ids)
+              return random.choice([item for item in ids
+                                    if ranks.get(item, len(history)) == oldest])
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          branch = os.environ["GITHUB_REF_NAME"]
+          root = f"repos/{repo}"
+          head = json.loads(api(f"{root}/git/ref/heads/{branch}"))["object"]["sha"]
+          text = api(f"{root}/contents/AGENTS.md?ref={head}",
+                     "-H", "Accept: application/vnd.github.raw+json")
+          objectives = re.findall(r"^- (O[0-9]+):[ \t]+\S", text, re.M)
+          agents = re.findall(r"^## (agent[0-9]+)(?:[ \t]|$)", text, re.M)
+          if not objectives or len(objectives) != len(set(objectives)):
+              raise ValueError("Declare unique objectives as '- O1: Description'")
+          if len(agents) != len(set(agents)):
+              raise ValueError("Duplicate agent identities")
+
+          event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
+          invalid = []
+          for commit in event.get("commits", []):
+              tags = trailers(commit["message"])
+              actual = values(tags, "Objective")
+              if not actual or not set(actual) <= set(objectives):
+                  invalid.append(commit["id"])
+          for sha in invalid:
+              print(f"::error::Missing or unknown Objective trailer in {sha}")
+
+          history = []
+          for commit in json.loads(api(f"{root}/commits?sha={head}&per_page=30")):
+              tags = trailers(commit["commit"]["message"])
+              if "Agent-Rotation: true" not in tags:
+                  history.append(tags)
+          objective = choose(objectives, history, "Objective")
+          agent = choose(agents, history, "Agent-ID") if agents else None
+          header = f"**Current objective: {objective}.**\n"
+          if agent:
+              header += f"**Current agent: {agent}.**\n"
+          body = re.sub(r"^\*\*Current (?:objective: O[0-9]+|agent: agent[0-9]+)\.\*\*\n?",
+                        "", text, flags=re.M).lstrip("\n")
+          updated = header + "\n" + body
+          if updated != text:
+              query = """mutation($input: CreateCommitOnBranchInput!) {
+                createCommitOnBranch(input: $input) { commit { oid } }
+              }"""
+              result = json.loads(api("graphql", "--input", "-", data={
+                  "query": query,
+                  "variables": {"input": {
+                      "branch": {"repositoryNameWithOwner": repo, "branchName": branch},
+                      "expectedHeadOid": head,
+                      "message": {
+                          "headline": f"Prepare next assignment: {objective}" + (f" / {agent}" if agent else ""),
+                          "body": f"Objective: {objective}\nAgent-Rotation: true"
+                      },
+                      "fileChanges": {"additions": [{
+                          "path": "AGENTS.md",
+                          "contents": base64.b64encode(updated.encode()).decode()
+                      }]}
+                  }}
+              }))
+              if result.get("errors") or not result.get("data", {}).get("createCommitOnBranch"):
+                  raise RuntimeError("Assignment commit failed; branch may have advanced")
+              print(result["data"]["createCommitOnBranch"]["commit"]["oid"])
+          print(f"Next objective: {objective}; agent: {agent or 'not assigned'}")
+          if invalid:
+              raise SystemExit("One or more pushed commits lack valid objective attribution")
+          PY
