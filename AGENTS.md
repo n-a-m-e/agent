@@ -1,7 +1,7 @@
 # Current assignment
 
-- Objective: rotation — Provide a minimal reusable workflow that keeps consumer assignments current.
-- Focus: simplification — Remove unnecessary complexity and duplication.
+- Objective: minimalism — Minimise maintained code, dependencies and permissions while protecting concurrent edits.
+- Focus: expansion — Extend functionality only within the objectives.
 
 # Objectives
 
@@ -16,6 +16,6 @@ Work within the objectives using the selected focus. End every work commit with 
 Commit trailers:
 
 ```text
-Objective: rotation
-Focus: simplification
+Objective: minimalism
+Focus: expansion
 ```
