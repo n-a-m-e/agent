@@ -1,7 +1,7 @@
 # Current assignment
 
-- Objective: minimalism — Minimise maintained code, dependencies and permissions while protecting concurrent edits.
-- Focus: refinement — Improve objectives and focus descriptions based on evidence without changing human-defined intent.
+- Objective: rotation — Provide a minimal reusable workflow that keeps consumer assignments current.
+- Focus: simplification — Remove unnecessary complexity and duplication.
 
 # Objectives
 
@@ -16,6 +16,6 @@ Work within the objectives using the selected focus. End every work commit with 
 Commit trailers:
 
 ```text
-Objective: minimalism
-Focus: refinement
+Objective: rotation
+Focus: simplification
 ```
