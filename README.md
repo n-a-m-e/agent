@@ -1,13 +1,13 @@
 # Agent
 
-One reusable GitHub Actions workflow for objective-driven repository agents. It updates the existing AGENTS.md in the calling repository after pushes. No service, checkout, custom token, extra state file or fixed objective/agent count.
+A reusable GitHub Actions workflow that selects the next objective and focus and updates the consumer's existing AGENTS.md on pushes. No identities, external service, checkout, extra state file or custom token.
 
 ## Consume
 
-Add `.github/workflows/rotate.yml` to a consumer (choose the desired branch):
+Add .github/workflows/rotate.yml in the consumer, targeting its work branch:
 
 ```yaml
-name: Rotate objective and agent
+name: Rotate objective and focus
 on:
   push:
     branches: [main]
@@ -18,48 +18,48 @@ jobs:
     uses: n-a-m-e/agent/.github/workflows/rotate.yml@main
 ```
 
-Use `@main` for shared updates, or pin a reviewed commit SHA for reproducibility. Allow the public reusable workflow in the caller's Actions settings and grant its workflow token contents: write. Branch protection must permit the assignment commit; the workflow does not bypass protection.
+Allow the reusable workflow in Actions settings and permit the caller's GITHUB_TOKEN to write contents. Branch protection must permit the assignment commit. Pin a reviewed commit SHA instead of main if reproducible workflow versions are required.
 
-Declare unique objectives in the consumer's AGENTS.md:
+## AGENTS.md
+
+Declare both sections using unique lowercase single-word identifiers followed by a short description, one bullet per line. The sections contain only their declarations. Other instructions belong under another heading.
 
 ```markdown
-# Core objectives
+# Objectives
 
-- O1: Build the application.
-- O2: Verify the application independently.
-- O3: Minimise maintained code.
+- compilation: Compile applications on Linux.
+- reproducibility: Independently reproduce application binaries.
+- minimalism: Minimise maintained code.
+
+# Focus
+
+- simplification: Remove unnecessary complexity.
+- research: Adopt existing upstream implementations.
+- verification: Independently verify results.
 
 # Instructions
 
-Work on the current objective using the current agent role if assigned.
-Every work commit must end with one or more Objective: O1 trailers
-using the objectives actually worked on. If a role is assigned, include
-Agent-ID: agentN for that role. Do not fabricate work or attribution.
-Preserve the declared objectives and the generated assignment lines.
-
-## agent1 — Simplification
-
-Remove unnecessary complexity.
-
-## agent2 — Verification
-
-Independently verify results.
+Follow the current objective and focus. End every work commit with
+Objective and Focus trailers naming the actual work. Preserve the
+objectives and leave generated assignment lines to the workflow.
 ```
 
-Agent sections are optional. Omit them for objective-only operation.
-The workflow inserts the current objective and optional current agent at the top. The agent's recurring prompt is simply: **Follow AGENTS.md and improve the repository.**
+GitHub writes the current objective and focus at the top of the file.
+The recurring prompt is simply: **Follow AGENTS.md and improve the repository.**
 
 ## Commit attribution
 
 ```text
-Remove duplicated build configuration
+Remove obsolete compiler patch
 
-Objective: O3
-Agent-ID: agent1
+Objective: minimalism
+Focus: research
 ```
 
-Use separate Objective trailers for multiple objectives. Do not reuse retired IDs. Every pushed work commit should name at least one valid objective, including the adoption commit. The workflow checks commits delivered in the push event and marks the run failed for missing or unknown objectives; it cannot reject or rewrite an already accepted push. GitHub push payloads can truncate large batches, and this check validates attribution format, not whether the claimed work genuinely advances an objective.
+Every work commit must contain at least one valid value for each trailer. Repeat a trailer on separate lines for multiple values. Use Git trailers (a final paragraph separated by a blank line). The workflow checks commits supplied by the push event against the current definitions; missing or unknown values fail the run, but do not reject a push that GitHub has already accepted. Large push payloads may be truncated. Attribution does not prove the claimed work.
 
-Rotation examines only the latest 30 branch commits. It prefers unseen objectives and roles, then the least recently committed, randomly resolving ties. Automated assignment commits carry an Objective trailer for the assignment and Agent-Rotation: true so they are not mistaken for objective progress. Standard GITHUB_TOKEN pushes do not recursively run push workflows. Parallel agents may receive the same assignment until a new one is published; this is not a reservation service. The mutation uses expectedHeadOid to reject concurrent edits instead of overwriting them. A later push can refresh a failed assignment. There is no automatic retry or external state.
+## Rotation
 
-This repository provides the workflow but does not automatically install it into consumers.
+The latest 30 branch commits provide the history. Objectives and focuses are selected independently, prioritising unseen values and then the least recently used, with random ties. Generated assignment commits include both trailers plus Rotation: true and are excluded from progress history. GITHUB_TOKEN prevents recursive push triggers. Writes use expectedHeadOid and reject concurrent edits; a later push can refresh a failed update. Parallel sessions may receive the same assignment. No separate state or identity tracking is maintained.
+
+This workflow is not installed into other repositories automatically. Consumers must adopt the format and add the caller.

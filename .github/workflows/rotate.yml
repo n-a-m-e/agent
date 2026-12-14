@@ -1,4 +1,4 @@
-name: Rotate objective and agent
+name: Rotate objective and focus
 on:
   workflow_call:
 permissions:
@@ -56,34 +56,41 @@ jobs:
           head = json.loads(api(f"{root}/git/ref/heads/{branch}"))["object"]["sha"]
           text = api(f"{root}/contents/AGENTS.md?ref={head}",
                      "-H", "Accept: application/vnd.github.raw+json")
-          objectives = re.findall(r"^- (O[0-9]+):[ \t]+\S", text, re.M)
-          agents = re.findall(r"^## (agent[0-9]+)(?:[ \t]|$)", text, re.M)
-          if not objectives or len(objectives) != len(set(objectives)):
-              raise ValueError("Declare unique objectives as '- O1: Description'")
-          if len(agents) != len(set(agents)):
-              raise ValueError("Duplicate agent identities")
+          def identifiers(title):
+              sections = re.split(r"^#{1,6}[ \t]+(.+?)[ \t]*$", text, flags=re.M)
+              bodies = [sections[i + 1] for i in range(1, len(sections), 2)
+                        if sections[i] == title]
+              if len(bodies) != 1:
+                  raise ValueError(f"Declare one {title} section")
+              ids = re.findall(r"^- ([a-z]+):[ \t]+\S", bodies[0], re.M)
+              entries = [line for line in bodies[0].splitlines() if line.strip()]
+              if not ids or len(ids) != len(entries) or len(ids) != len(set(ids)):
+                  raise ValueError(f"{title}: use unique lowercase single words with descriptions")
+              return ids
+
+          objectives = identifiers("Objectives")
+          focuses = identifiers("Focus")
 
           event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
           invalid = []
           for commit in event.get("commits", []):
               tags = trailers(commit["message"])
-              actual = values(tags, "Objective")
-              if not actual or not set(actual) <= set(objectives):
-                  invalid.append(commit["id"])
-          for sha in invalid:
-              print(f"::error::Missing or unknown Objective trailer in {sha}")
+              for key, allowed in (("Objective", objectives), ("Focus", focuses)):
+                  actual = values(tags, key)
+                  if not actual or not set(actual) <= set(allowed):
+                      invalid.append((commit["id"], key))
+          for sha, key in invalid:
+              print(f"::error::Missing or unknown {key} trailer in {sha}")
 
           history = []
           for commit in json.loads(api(f"{root}/commits?sha={head}&per_page=30")):
               tags = trailers(commit["commit"]["message"])
-              if "Agent-Rotation: true" not in tags:
+              if "Rotation: true" not in tags:
                   history.append(tags)
           objective = choose(objectives, history, "Objective")
-          agent = choose(agents, history, "Agent-ID") if agents else None
-          header = f"**Current objective: {objective}.**\n"
-          if agent:
-              header += f"**Current agent: {agent}.**\n"
-          body = re.sub(r"^\*\*Current (?:objective: O[0-9]+|agent: agent[0-9]+)\.\*\*\n?",
+          focus = choose(focuses, history, "Focus")
+          header = f"**Current objective: {objective}.**\n**Current focus: {focus}.**\n"
+          body = re.sub(r"^\*\*Current (?:objective|focus): [a-z]+\.\*\*\n?",
                         "", text, flags=re.M).lstrip("\n")
           updated = header + "\n" + body
           if updated != text:
@@ -96,8 +103,8 @@ jobs:
                       "branch": {"repositoryNameWithOwner": repo, "branchName": branch},
                       "expectedHeadOid": head,
                       "message": {
-                          "headline": f"Prepare next assignment: {objective}" + (f" / {agent}" if agent else ""),
-                          "body": f"Objective: {objective}\nAgent-Rotation: true"
+                          "headline": f"Prepare next assignment: {objective} / {focus}",
+                          "body": f"Objective: {objective}\nFocus: {focus}\nRotation: true"
                       },
                       "fileChanges": {"additions": [{
                           "path": "AGENTS.md",
@@ -108,7 +115,7 @@ jobs:
               if result.get("errors") or not result.get("data", {}).get("createCommitOnBranch"):
                   raise RuntimeError("Assignment commit failed; branch may have advanced")
               print(result["data"]["createCommitOnBranch"]["commit"]["oid"])
-          print(f"Next objective: {objective}; agent: {agent or 'not assigned'}")
+          print(f"Next objective: {objective}; focus: {focus}")
           if invalid:
-              raise SystemExit("One or more pushed commits lack valid objective attribution")
+              raise SystemExit("One or more pushed commits lack valid objective or focus attribution")
           PY
