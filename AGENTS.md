@@ -1,7 +1,7 @@
 # Current assignment
 
-- Objective: rotation — Provide a minimal reusable workflow that keeps consumer assignments current.
-- Focus: simplification — Remove unnecessary complexity and duplication.
+- Objective: attribution — Associate every work commit with declared objectives and focus areas.
+- Focus: verification — Independently verify behaviour and results.
 
 # Objectives
 
@@ -16,6 +16,6 @@ Work within the objectives using the selected focus. End every work commit with 
 Commit trailers:
 
 ```text
-Objective: rotation
-Focus: simplification
+Objective: attribution
+Focus: verification
 ```
