@@ -20,6 +20,48 @@ jobs:
 
 Allow the reusable workflow in Actions settings and permit the caller's GITHUB_TOKEN to write contents. Branch protection must permit the assignment commit. Pin a reviewed commit SHA instead of main if reproducible workflow versions are required.
 
+
+## Scheduling
+
+Rotation uses a dedicated branch-scoped concurrency group, `queue: max` and `cancel-in-progress: false`. GitHub can retain up to 100 pending runs in that group instead of replacing pending pushes. This preserves push-event attribution checks where possible. Each run still reads the latest branch head; overflow, runner capacity and API conflicts can prevent a run from completing. GitHub does not guarantee one run per commit or immediate runner allocation.
+
+Do not put rotation behind a build-wide concurrency group. GitHub rejects `queue: max` combined with `cancel-in-progress: true` in the same group. Use cancellation for superseded builds in a separate group, and use dependencies to give rotation precedence over newly submitted builds. For example, a consumer with a real build matrix can extend its caller as follows (replace targets and the build command with the project's own):
+
+```yaml
+name: Rotate and build
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  rotate:
+    permissions:
+      contents: write
+    uses: n-a-m-e/agent/.github/workflows/rotate.yml@main
+  build:
+    needs: rotate
+    strategy:
+      max-parallel: 2
+      matrix:
+        target: [linux, macos]
+        include:
+          - target: linux
+            runner: ubuntu-24.04
+          - target: macos
+            runner: macos-15
+    concurrency:
+      group: build-${{ github.ref }}-${{ matrix.target }}
+      cancel-in-progress: true
+      queue: single
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./build.sh
+```
+
+Set `max-parallel` according to the actual runner budget. It limits this matrix, not the account-wide number of active jobs. `needs: rotate` orders jobs in this workflow only and waits for successful rotation. Already-running jobs in other workflows can still occupy runners. Rotation itself has only one job, so no artificial matrix or dependency job is needed.
+
 ## DIRECTION.md
 
 The authoritative, collaboratively maintained objectives and focuses. Declare both sections using unique lowercase single-word identifiers followed by a short description, one bullet per line.

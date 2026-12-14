@@ -8,6 +8,7 @@ permissions:
 concurrency:
   group: agent-rotation-${{ github.ref }}
   cancel-in-progress: false
+  queue: max
 jobs:
   rotate:
     if: github.ref_type == 'branch' && !github.event.deleted
