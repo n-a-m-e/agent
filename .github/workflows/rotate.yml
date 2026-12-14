@@ -1,6 +1,8 @@
 name: Rotate objective and focus
 on:
   workflow_call:
+  push:
+    branches: [main]
 permissions:
   contents: write
 concurrency:
@@ -19,6 +21,7 @@ jobs:
           python3 - <<'PY'
           import base64
           import json
+          import hashlib
           import os
           import random
           import re
@@ -54,7 +57,7 @@ jobs:
           branch = os.environ["GITHUB_REF_NAME"]
           root = f"repos/{repo}"
           head = json.loads(api(f"{root}/git/ref/heads/{branch}"))["object"]["sha"]
-          text = api(f"{root}/contents/AGENTS.md?ref={head}",
+          text = api(f"{root}/contents/DIRECTION.md?ref={head}",
                      "-H", "Accept: application/vnd.github.raw+json")
           def identifiers(title):
               sections = re.split(r"^#{1,6}[ \t]+(.+?)[ \t]*$", text, flags=re.M)
@@ -66,7 +69,7 @@ jobs:
               entries = [line for line in bodies[0].splitlines() if line.strip()]
               if not ids or len(ids) != len(entries) or len(ids) != len(set(ids)):
                   raise ValueError(f"{title}: use unique lowercase single words with descriptions")
-              return ids
+              return dict(re.findall(r"^- ([a-z]+):[ \t]+(\S.*)$", bodies[0], re.M))
 
           objectives = identifiers("Objectives")
           focuses = identifiers("Focus")
@@ -89,11 +92,22 @@ jobs:
                   history.append(tags)
           objective = choose(objectives, history, "Objective")
           focus = choose(focuses, history, "Focus")
-          header = f"**Current objective: {objective}.**\n**Current focus: {focus}.**\n"
-          body = re.sub(r"^\*\*Current (?:objective|focus): [a-z]+\.\*\*\n?",
-                        "", text, flags=re.M).lstrip("\n")
-          updated = header + "\n" + body
-          if updated != text:
+          updated = (
+              "# Current assignment\n\n"
+              f"- Objective: {objective} — {objectives[objective]}\n"
+              f"- Focus: {focus} — {focuses[focus]}\n\n"
+              "# Objectives\n\n"
+              + "".join(f"- {key}: {description}\n" for key, description in objectives.items())
+              + "\n# Instructions\n\n"
+              + "Work within the objectives using the selected focus. End every work commit with Objective and Focus trailers naming the actual work using declared words. Never fabricate progress or create empty work commits. Use conflict-safe writes. Improve DIRECTION.md collaboratively based on evidence without changing human-defined intent. Do not edit AGENTS.md; it is regenerated automatically."
+              + f"\n\nCommit trailers:\n\n```text\nObjective: {objective}\nFocus: {focus}\n```\n"
+          )
+          # Compare Git blob identity only; never read or reuse old instructions.
+          entries = json.loads(api(f"{root}/git/trees/{head}"))["tree"]
+          previous = next((item["sha"] for item in entries if item["path"] == "AGENTS.md"), None)
+          payload = updated.encode()
+          oid = hashlib.sha1(f"blob {len(payload)}\0".encode() + payload).hexdigest()
+          if oid != previous:
               query = """mutation($input: CreateCommitOnBranchInput!) {
                 createCommitOnBranch(input: $input) { commit { oid } }
               }"""
@@ -108,7 +122,7 @@ jobs:
                       },
                       "fileChanges": {"additions": [{
                           "path": "AGENTS.md",
-                          "contents": base64.b64encode(updated.encode()).decode()
+                          "contents": base64.b64encode(payload).decode()
                       }]}
                   }}
               }))
