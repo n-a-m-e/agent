@@ -1,7 +1,7 @@
 # Current assignment
 
-- Objective: attribution — Associate every work commit with declared objectives and focus areas.
-- Focus: verification — Independently verify behaviour and results.
+- Objective: minimalism — Minimise maintained code, dependencies and permissions while protecting concurrent edits.
+- Focus: refinement — Improve objectives and focus descriptions based on evidence without changing human-defined intent.
 
 # Objectives
 
@@ -16,6 +16,6 @@ Work within the objectives using the selected focus. End every work commit with 
 Commit trailers:
 
 ```text
-Objective: attribution
-Focus: verification
+Objective: minimalism
+Focus: refinement
 ```
