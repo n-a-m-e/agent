@@ -45,14 +45,9 @@ jobs:
               return [line.split(": ", 1)[1] for line in lines
                       if line.startswith(key + ": ")]
 
-          def choose(ids, history, key):
-              ranks = {}
-              for i, lines in enumerate(history):
-                  for value in values(lines, key):
-                      ranks.setdefault(value, i)
-              oldest = max(ranks.get(item, len(history)) for item in ids)
-              return random.choice([item for item in ids
-                                    if ranks.get(item, len(history)) == oldest])
+          def choose(entries):
+              return random.choices(list(entries),
+                                    weights=[weight for weight, _ in entries.values()])[0]
 
           repo = os.environ["GITHUB_REPOSITORY"]
           branch = os.environ["GITHUB_REF_NAME"]
@@ -66,11 +61,17 @@ jobs:
                         if sections[i] == title]
               if len(bodies) != 1:
                   raise ValueError(f"Declare one {title} section")
-              ids = re.findall(r"^- ([a-z]+):[ \t]+\S", bodies[0], re.M)
-              entries = [line for line in bodies[0].splitlines() if line.strip()]
-              if not ids or len(ids) != len(entries) or len(ids) != len(set(ids)):
-                  raise ValueError(f"{title}: use unique lowercase single words with descriptions")
-              return dict(re.findall(r"^- ([a-z]+):[ \t]+(\S.*)$", bodies[0], re.M))
+              entries = {}
+              for line in bodies[0].splitlines():
+                  if not line.strip():
+                      continue
+                  match = re.fullmatch(r"- ([a-z]+)(?: \(([0-9]+)\))?:[ \t]+(\S.*)", line)
+                  if not match or match[1] in entries:
+                      raise ValueError(f"{title}: use unique lowercase words with optional integer weights and descriptions")
+                  entries[match[1]] = (int(match[2]) if match[2] is not None else 1, match[3])
+              if not any(weight for weight, _ in entries.values()):
+                  raise ValueError(f"{title}: at least one positive weight is required")
+              return entries
 
           objectives = identifiers("Objectives")
           focuses = identifiers("Focus")
@@ -86,19 +87,14 @@ jobs:
           for sha, key in invalid:
               print(f"::error::Missing or unknown {key} trailer in {sha}")
 
-          history = []
-          for commit in json.loads(api(f"{root}/commits?sha={head}&per_page=30")):
-              tags = trailers(commit["commit"]["message"])
-              if "Rotation: true" not in tags:
-                  history.append(tags)
-          objective = choose(objectives, history, "Objective")
-          focus = choose(focuses, history, "Focus")
+          objective = choose(objectives)
+          focus = choose(focuses)
           updated = (
               "# Current assignment\n\n"
-              f"- Objective: {objective} — {objectives[objective]}\n"
-              f"- Focus: {focus} — {focuses[focus]}\n\n"
+              f"- Objective: {objective} — {objectives[objective][1]}\n"
+              f"- Focus: {focus} — {focuses[focus][1]}\n\n"
               "# Objectives\n\n"
-              + "".join(f"- {key}: {description}\n" for key, description in objectives.items())
+              + "".join(f"- {key}: {description}\n" for key, (_, description) in objectives.items())
               + "\n# Instructions\n\n"
               + "Work within the objectives using the selected focus. End every work commit with Objective and Focus trailers naming the actual work using declared words. Never fabricate progress or create empty work commits. Use conflict-safe writes. Improve DIRECTION.md collaboratively based on evidence without changing human-defined intent. Do not edit AGENTS.md; it is regenerated automatically."
               + f"\n\nCommit trailers:\n\n```text\nObjective: {objective}\nFocus: {focus}\n```\n"

@@ -64,19 +64,19 @@ Set `max-parallel` according to the actual runner budget. It limits this matrix,
 
 ## DIRECTION.md
 
-The authoritative, collaboratively maintained objectives and focuses. Declare both sections using unique lowercase single-word identifiers followed by a short description, one bullet per line.
+The authoritative, collaboratively maintained objectives and focuses. Declare both sections using unique lowercase single-word identifiers followed by a short description, one bullet per line. Optionally put a nonnegative integer weight in parentheses after the identifier. Omitted weights default to 1; zero disables selection without removing the identifier. Each section needs at least one positive weight. Weights are relative, not percentages, and need not sum to any particular value.
 
 ```markdown
 # Objectives
 
 - compilation: Compile applications on Linux.
 - reproducibility: Independently reproduce application binaries.
-- minimalism: Minimise maintained code.
+- minimalism (2): Minimise maintained code.
 
 # Focus
 
 - simplification: Remove unnecessary complexity.
-- research: Adopt existing upstream implementations.
+- research (3): Adopt existing upstream implementations.
 - verification: Independently verify results.
 ```
 
@@ -99,6 +99,6 @@ Every work commit must contain at least one valid value for each trailer. Repeat
 
 ## Rotation
 
-The latest 30 branch commits provide history. Objectives and focuses are selected independently, prioritising unseen values and then the least recently used, with random ties. Generated assignment commits include both trailers plus Rotation: true and are excluded from progress history. GITHUB_TOKEN prevents recursive push triggers. Writes use expectedHeadOid to reject concurrent edits; a later push can refresh a failed update. Parallel sessions may receive the same assignment. No separate state or identity tracking is maintained.
+Objectives and focuses are sampled independently using Python's random.choices with the declared relative weights. A weight of 3 is three times as likely to be selected as a weight of 1 within the same section. No commit-history lookup is needed. This controls assignment probabilities, not measured time or guaranteed short-term allocation. Generated assignment commits include both trailers plus Rotation: true. GITHUB_TOKEN prevents recursive push triggers. Writes use expectedHeadOid to reject concurrent edits; a later push can refresh a failed update. Parallel sessions may receive the same assignment. No separate state or identity tracking is maintained.
 
 This repository also runs the workflow on its own main branch. Other repositories must adopt DIRECTION.md and add the caller workflow; migrate any repository-specific safeguards before replacing their old AGENTS.md.
