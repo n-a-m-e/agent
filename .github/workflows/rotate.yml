@@ -1,6 +1,11 @@
 name: Rotate objective and focus
 on:
   workflow_call:
+    inputs:
+      policy:
+        description: Include the consumer's mandatory POLICY.md
+        type: boolean
+        default: false
   push:
     branches: [main]
 permissions:
@@ -16,6 +21,7 @@ jobs:
     timeout-minutes: 3
     env:
       GH_TOKEN: ${{ github.token }}
+      INCLUDE_POLICY: ${{ inputs.policy || false }}
     steps:
       - name: Check attribution and prepare next assignment
         run: |
@@ -89,7 +95,14 @@ jobs:
 
           objective = choose(objectives)
           focus = choose(focuses)
-          updated = (
+          policy = ""
+          if os.environ["INCLUDE_POLICY"] == "true":
+              policy = api(f"{root}/contents/POLICY.md?ref={head}",
+                           "-H", "Accept: application/vnd.github.raw+json").strip()
+              if not policy:
+                  raise ValueError("Required POLICY.md is empty")
+              policy += "\n\n"
+          updated = policy + (
               "# Current assignment\n\n"
               f"- Objective: {objective} — {objectives[objective][1]}\n"
               f"- Focus: {focus} — {focuses[focus][1]}\n\n"

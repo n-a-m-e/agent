@@ -84,6 +84,8 @@ The authoritative, collaboratively maintained objectives and focuses. Declare bo
 
 Generated entirely from DIRECTION.md, the selected objective and focus, and the shared instructions in the workflow. Contains the selected descriptions, all objectives for context, and the exact commit trailers. Do not edit it. The workflow does not read the previous content; it replaces the whole file atomically (or creates it if absent), skipping an identical output. No intermediate deletion commit is needed.
 
+For repositories with mandatory project-specific safeguards, keep those in POLICY.md and pass `with: { policy: true }` to the reusable workflow. The complete policy is prepended to every generated AGENTS.md from the same immutable revision as DIRECTION.md. A missing or empty required policy fails regeneration rather than silently dropping safeguards. Human-defined constraints take precedence over weighted assignments; do not edit them without authorisation.
+
 The recurring prompt is simply: **Follow AGENTS.md and improve the repository.**
 
 ## Commit attribution
